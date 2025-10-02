@@ -22,6 +22,8 @@ if "uploaded" not in st.session_state:
 
 if "agent" not in st.session_state:
     st.session_state["agent"] = None
+if "messages" not in st.session_state:
+    st.session_state["messages"] = []
 
 
 def reset():
@@ -29,6 +31,7 @@ def reset():
     st.session_state["filename"] = None
     st.session_state["initial_report_md"] = None
     st.session_state["agent"] = None
+    st.session_state["messages"] = []
 
 
 if not OPENAI_API_KEY or not VECTOR_STORE_ID or not ASSISTANT_ID:
@@ -69,12 +72,22 @@ if st.session_state["uploaded"] and OPENAI_API_KEY and VECTOR_STORE_ID and ASSIS
             out_path = os.path.join(OUT_DIR, f"{company_name}-Full-Analysis.md")
             generator.write_report(out_path, report_md)
             st.session_state["initial_report_md"] = report_md
+            st.session_state["messages"].append({"role": "assistant", "content": report_md})
 
-    st.markdown(st.session_state["initial_report_md"])
+    # Render chat history (report + Q&A) as chat messages
+    for msg in st.session_state["messages"]:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"]) if msg["role"] == "assistant" else st.write(msg["content"])
 
-    prompt = st.text_input("Ask follow-up questions about the uploaded document")
+    prompt = st.chat_input("Ask follow-up questions about the uploaded document")
     if prompt:
+        # Echo user message
+        st.session_state["messages"].append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.write(prompt)
         with st.spinner("Generating response..."):
             generator = ReportGenerator(api_key=OPENAI_API_KEY, assistant_id=ASSISTANT_ID, vector_store_id=VECTOR_STORE_ID)
             answer = generator.agent.ask(prompt)
-            st.write(answer)
+        st.session_state["messages"].append({"role": "assistant", "content": answer})
+        with st.chat_message("assistant"):
+            st.markdown(answer)
